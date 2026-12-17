@@ -8,7 +8,8 @@ A collection of DFHack mods, experiments, and reference notes created while expl
 * **Dynamic Party**: Makes party members more autonomous. As of right now, NPCs will equip the best weapon in their inventory based on their highest melee skill. Its a WIP so it has its quirks.
 * **Party Add**: Add any NPC to your adventurer party. Needs a little work as some NPCs will leave the party if they're too far from home or if they can't path to the player.
 * **Party Remove**: Removes any NPC from your adventurer party.
-* **Random Event**: A random event occurs on a set interval. A good way to add chaos to your playthrough. Needs more events though. Events work in both Adventure and Fortress Mode.
+* **Random Event** ([usage and configuration](#random-event)). Rolls for an event once or on a timer in Adventure and Fortress Mode. Random Lover is enabled by default. The other events listed below can be enabled in the script.
+  - **Random Lover Event.** Two compatible adults with mutual romantic interest can become lovers. The adventurer is excluded by default.
   - **Berserk Event**: A random unit will become berserk.
   - **Give Unit Random Syndrome Event**: A random unit is given a random syndrome. 
   - **Instant Baby Event**: A random adult male/adult female will instantly have a baby.
@@ -18,10 +19,7 @@ A collection of DFHack mods, experiments, and reference notes created while expl
   - **Random Teleport Event**: A random unit will be teleported to a random x,y,z position.
   - **Unit On Fire Event**: A random unit will be set on fire.
 * **Random Pregnancy**: Chooses a random adult male and adult female to have a kid. The child is born 9 months later. It is very random as weird couplings can happen. Perhaps a chipmunk man and an elephant woman shouldn't have kids...
-* **Romance**: Allows you to build romantic relationships with NPCs by bringing them items as gifts. **Requires the Set Pregnancy (set-pregnancy.lua) script.**
-  - **Give Gifts**: You'll be asked to bring a random item to the NPC. Succeeding will increase the relationship. Canceling the request will decrease it.
-  - **Relationship Decay**: Relationship values will decrease over time, which may cause a break up.
-  - **Get Gifts (Future Feature)**: You'll periodically get gifts also.
+* **Romance** ([usage and installation](#romance)). Build relationships with NPCs through gift quests, propose marriage, and choose a family surname.
 * **Set Book Title**: Allows you to change the name of written books.
 * **Set Pregnancy**: Allows you to choose another adult for your adventurer to start a family with.
 
@@ -50,7 +48,7 @@ While examining a NPC enter **party-add** or **party-remove** to add/remove them
 
 
 ### Disabling Events
-You can disable events by commenting them out in the ADV_EVENTS and FORT_EVENTS tables in the code. 
+Edit `ADV_EVENTS` for Adventure Mode or `FORT_EVENTS` for Fortress Mode in [`random-event.lua`](random-event.lua). Uncomment an event to enable it or comment it out to disable it. To let the Random Lover event include the player character in Adventure Mode, set `random_lover_event = true` in `AFFECT_ADVENTURER`. The event uses DFHack’s bundled `set-orientation` script to check mutual interest. A roll can end without creating a relationship if the selected unit has no compatible match. 
 
 ### Adding New Events
 If you decide to create functions for new events, you'll add them to the appropriate table (ADV_EVENTS or FORT_EVENTS) and they should start occurring.
@@ -64,7 +62,27 @@ If you need a random pregnancy to occur enter **random-pregnancy**.
 
 ***
 ## Romance
-Enter **romance** while viewing an NPC and a menu will appear.
+
+In Adventure Mode, examine an NPC and run `romance` in the DFHack console to open the romance menu.
+
+- **Gift quests.** Choose **Give Gift** to request a quest. Bring the requested item and choose **Complete Quest** to improve the relationship. Canceling the quest lowers the relationship.
+- **Relationship decay.** Relationship strength decreases over time, which can lead to a breakup.
+- **Marriage.** Once your adventurer and the NPC are lovers and both are open to marriage, choose **Get Married** to propose. If the proposal succeeds, you can adopt the adventurer's surname, adopt the NPC's surname, pick one at random, or keep both original surnames. You can also use the configured default. Closing the picker applies that default, which is `maternal` as shipped.
+- **Spend the night.** This option can lead to pregnancy for eligible couples.
+- **Planned.** NPCs may periodically give the adventurer gifts in a future update.
+
+### Installing Romance
+
+Place these four files from this repository together in your DFHack `dfhack-config/scripts` directory. Keep the filenames as shown so DFHack can load the helpers by name.
+
+| File | Purpose |
+| --- | --- |
+| [`romance.lua`](romance.lua) | Opens the Adventure Mode romance menu and manages relationships and gift quests. |
+| [`marriage.lua`](marriage.lua) | Creates the spouse relationship and applies the selected surname. |
+| [`random-reaction-item.lua`](random-reaction-item.lua) | Picks gift requests from reaction products and checks whether items match those requests. |
+| [`set-pregnancy.lua`](set-pregnancy.lua) | Provides the pregnancy logic used by **Spend the Night**. |
+
+Romance also uses `set-orientation`, which comes with DFHack.
 
 ***
 ## Set Book Title
