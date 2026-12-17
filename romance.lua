@@ -3,6 +3,13 @@
 local gui = require('gui')
 local widgets = require('gui.widgets')
 local json = require('json')
+local dialogs = require('gui.dialogs')
+local marriage = dfhack.reqscript('marriage')
+local reaction_items = dfhack.reqscript('random-reaction-item')
+
+-- Surname settings: maternal, paternal, random, unit1, unit2, unchanged.
+local DEFAULT_MARITAL_NAME = 'maternal'
+local MANUAL_MARITAL_NAME = true
 local setorientation = dfhack.reqscript('set-orientation')
 local setpregnancy = dfhack.reqscript('set-pregnancy')
 
@@ -47,6 +54,11 @@ local function sanitize_quest(quest)
         item_type = tonumber(quest.item_type) or -1,
         item_subtype = tonumber(quest.item_subtype) or -1,
         item_name = safe_text(quest.item_name),
+        gift_version = tonumber(quest.gift_version) or 1,
+        mat_type = tonumber(quest.mat_type) or -1,
+        mat_index = tonumber(quest.mat_index) or -1,
+        material_name = safe_text(quest.material_name),
+        material_category = safe_text(quest.material_category),
 
         display_name = safe_text(quest.display_name),
 
@@ -581,28 +593,6 @@ local function remove_lover_relationship(unit1, unit2)
     return changed
 end
 
-local function set_spouse_relationship(unit1, unit2, strength)
-    if not unit1 or not unit2 then return false end
-
-    local spouse_strength = clamp_relationship_strength(strength or 0)
-
-    -- Lover links are replaced by spouse links.
-    remove_lover_relationship(unit1, unit2)
-
-    local link1 = add_hf_link(unit1, unit2, df.histfig_hf_link_spousest, spouse_strength)
-    local link2 = add_hf_link(unit2, unit1, df.histfig_hf_link_spousest, spouse_strength)
-
-    if unit1.relationship_ids then
-        unit1.relationship_ids.Spouse = unit2.id
-    end
-
-    if unit2.relationship_ids then
-        unit2.relationship_ids.Spouse = unit1.id
-    end
-
-    return link1 ~= nil and link2 ~= nil
-end
-
 local function weaken_lover_relationship(unit1, unit2, amount)
     if not unit1 or not unit2 then return false, 0 end
 
@@ -668,13 +658,16 @@ local function try_get_married(unit1, unit2)
     print('Marriage proposal roll: ' .. tostring(roll) .. ' / chance=' .. tostring(chance))
 
     if roll <= chance then
-        local married = set_spouse_relationship(unit1, unit2, chance)
+        local married, message = marriage.marry(unit1, unit2, {
+            strength = chance,
+            surname = MANUAL_MARITAL_NAME and 'unchanged' or DEFAULT_MARITAL_NAME,
+        })
 
         if married then
-            return true, 'Marriage accepted. They are now spouses.'
+            return true, message
         end
 
-        return false, 'Marriage succeeded, but spouse links could not be created.'
+        return false, message
     end
 
     local changed, new_strength = weaken_lover_relationship(unit1, unit2, CANCEL_PENALTY)
@@ -923,35 +916,6 @@ end
 -- Inventory Helpers
 -------------------------------------------------
 
-local function item_matches_quest(item, quest)
-    if not item or not quest then
-        return false
-    end
-
-    if tonumber(item:getType()) ~= tonumber(quest.item_type) then
-        return false
-    end
-
-    -- Allow any weapon to satisfy weapon quests
-    if tonumber(quest.item_type) == tonumber(df.item_type.WEAPON) then
-        return true
-    end
-
-    local subtype = -1
-
-    if item.getSubtype then
-        subtype = item:getSubtype()
-    elseif item.subtype then
-        subtype = item.subtype
-    end
-
-    if tonumber(quest.item_subtype or -1) ~= -1 then
-        return tonumber(subtype or -1) == tonumber(quest.item_subtype)
-    end
-
-    return true
-end
-
 local function get_item_display_name(item)
     if not item then return 'Unknown item' end
 
@@ -976,7 +940,7 @@ local function get_matching_inventory_items(unit, quest)
     for _, inv_item in ipairs(unit.inventory) do
         local item = inv_item.item
 
-        if item and item_matches_quest(item, quest) then
+        if item and ((quest.gift_version ~= 2 and tonumber(quest.item_type) == df.item_type.WEAPON and item:getType() == df.item_type.WEAPON) or reaction_items.item_matches_quest(item, quest)) then
             table.insert(matches, {
                 item = item,
                 inv_item = inv_item,
@@ -991,87 +955,6 @@ end
 -------------------------------------------------
 -- Reaction / Gift Helpers
 -------------------------------------------------
-
-local function is_adventure_reaction(reaction)
-    return reaction
-        and reaction.flags
-        and reaction.flags.ADVENTURE_MODE_ENABLED
-        and reaction.products
-        and #reaction.products > 0
-end
-
-local function get_item_type_name(item_type, item_subtype)
-    if item_type == df.item_type.TOOL and item_subtype and item_subtype ~= -1 then
-        local def = df.global.world.raws.itemdefs.tools[item_subtype]
-        if def and def.name then return def.name end
-    elseif item_type == df.item_type.TOY and item_subtype and item_subtype ~= -1 then
-        local def = df.global.world.raws.itemdefs.toys[item_subtype]
-        if def and def.name then return def.name end
-    elseif item_type == df.item_type.INSTRUMENT and item_subtype and item_subtype ~= -1 then
-        local def = df.global.world.raws.itemdefs.instruments[item_subtype]
-        if def and def.name then return def.name end
-    end
-
-    local attrs = item_type and df.item_type.attrs[item_type]
-
-    if attrs and attrs.caption then
-        return attrs.caption
-    end
-
-    return tostring(item_type)
-end
-
-local function get_reaction_product_gift(product)
-    if product._type ~= df.reaction_product_itemst then
-        return nil
-    end
-
-    local item_name = get_item_type_name(product.item_type, product.item_subtype)
-
-    if not item_name then return nil end
-
-    return {
-        item_type = tonumber(product.item_type) or -1,
-        item_subtype = tonumber(product.item_subtype) or -1,
-        item_name = safe_text(item_name),
-    }
-end
-
-local function get_adventure_reaction_gifts()
-    local gifts = {}
-    local reactions = df.global.world.raws.reactions.reactions
-
-    for _, reaction in ipairs(reactions) do
-        if is_adventure_reaction(reaction) then
-            for _, product in ipairs(reaction.products) do
-                local gift = get_reaction_product_gift(product)
-
-                if gift then
-                    gift.reaction_code = safe_text(reaction.code)
-                    gift.reaction_name = safe_text(reaction.name)
-
-                    table.insert(gifts, gift)
-                end
-            end
-        end
-    end
-
-    return gifts
-end
-
-local function get_random_gift_item()
-    local gifts = get_adventure_reaction_gifts()
-
-    if #gifts == 0 then
-        return nil
-    end
-
-    return gifts[math.random(#gifts)]
-end
-
-local function get_gift_display_name(gift)
-    return safe_text(gift.item_name or 'unknown item')
-end
 
 -------------------------------------------------
 -- Gift Item Selection Window
@@ -1371,6 +1254,9 @@ function RomanceQuestWindow:init()
                 if success then
                     reset_relationship_decay_timer(self.adventurer, self.target)
                     print('Marriage success: ' .. tostring(message))
+                    if MANUAL_MARITAL_NAME then
+                        self:select_marital_surname()
+                    end
                 else
                     print('Marriage result: ' .. tostring(message))
                 end
@@ -1472,6 +1358,38 @@ function RomanceQuestWindow:init()
     }
 end
 
+-- The proposal has already succeeded; closing the dialog uses the default.
+function RomanceQuestWindow:select_marital_surname()
+    local unit1, unit2 = self.adventurer, self.target
+    local function surname(unit)
+        local ok, value = pcall(marriage.get_surname, unit)
+        if ok and value and value ~= '' then return value end
+        return get_unit_name(unit)
+    end
+    local applied = false
+    local function apply(convention)
+        if applied then return end
+        applied = true
+        local ok, message = marriage.set_marital_name(unit1, unit2, convention)
+        self.status_message = ok and ('Marriage accepted. ' .. message)
+            or ('Married, but surname failed: ' .. message)
+        self.dirty = 2
+    end
+    dialogs.showListPrompt('Select Marital Surname',
+        'Choose the surname the couple will share.', COLOR_WHITE, {
+            {text=surname(unit1) .. ' (adventurer)', convention='unit1'},
+            {text=surname(unit2) .. ' (NPC)', convention='unit2'},
+            {text='Random', convention='random'},
+            {text='Keep original surnames', convention='unchanged'},
+            {text='Use configured default (' .. DEFAULT_MARITAL_NAME .. ')',
+                convention=DEFAULT_MARITAL_NAME},
+        }, function(_, choice)
+            apply(choice.convention)
+        end, function()
+            apply(DEFAULT_MARITAL_NAME)
+        end)
+end
+
 function RomanceQuestWindow:render(dc)
     if self.dirty > 0 then
         self:updateLayout()
@@ -1527,7 +1445,7 @@ function RomanceQuestWindow:create_gift_quest()
         end
     end
 
-    local gift = get_random_gift_item()
+    local gift = reaction_items.get_random_item()
 
     if not gift then
         local ok = set_quest(self.quest_key, {
@@ -1558,7 +1476,12 @@ function RomanceQuestWindow:create_gift_quest()
         item_subtype=gift.item_subtype,
         item_name=gift.item_name,
 
-        display_name=get_gift_display_name(gift),
+        display_name=reaction_items.get_display_name(gift),
+        gift_version=2,
+        mat_type=gift.mat_type,
+        mat_index=gift.mat_index,
+        material_name=gift.material_name,
+        material_category=gift.material_category,
 
         reaction_code=gift.reaction_code,
         reaction_name=gift.reaction_name,
