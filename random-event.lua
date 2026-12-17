@@ -730,26 +730,26 @@ end
 --	Event tables
 --========================
 ADV_EVENTS = {
-	--random_pregnancy_event_adv,
-	--instant_baby_event_adv,
-	--berserk_event_adv,
-	--unit_on_fire_event_adv,
+	random_pregnancy_event_adv,
+	instant_baby_event_adv,
+	berserk_event_adv,
+	unit_on_fire_event_adv,
 	--make_unit_vampire_event_adv,
-	--random_unit_syndrome_event_adv,
-	--random_pickpocket_event_adv,
-	--random_teleport_event_adv,
+	random_unit_syndrome_event_adv,
+	random_pickpocket_event_adv,
+	random_teleport_event_adv,
 	random_lover_event,
 }
 
 FORT_EVENTS = {
-	--random_pregnancy_event_fort,
-	--instant_baby_event_fort,
-	--berserk_event_fort,
-	--unit_on_fire_event_fort,
+	random_pregnancy_event_fort,
+	instant_baby_event_fort,
+	berserk_event_fort,
+	unit_on_fire_event_fort,
 	--make_unit_vampire_event_fort,
-	--random_unit_syndrome_event_fort,
-	--random_pickpocket_event_fort, --Needs to be tested!
-	--random_teleport_event_fort, --Needs to be tested!
+	random_unit_syndrome_event_fort,
+	random_pickpocket_event_fort, --Needs to be tested!
+	random_teleport_event_fort, --Needs to be tested!
 	random_lover_event,
 }
 
